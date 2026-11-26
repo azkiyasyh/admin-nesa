@@ -20,10 +20,10 @@ export function PetaLive({ liveLocations = [], posStats = [] }) {
         zoomControl: true,
       });
 
-      // CartoDB Positron / OSM Tiles
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        maxZoom: 20,
+      // Default OpenStreetMap Leaflet Tiles
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       }).addTo(map);
 
       // Create LayerGroups
