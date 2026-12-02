@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { OFFICIAL_POSTS } from '../lib/constants';
-import { Activity, CheckCircle2, Award, Filter, Radio } from 'lucide-react';
+import { Activity, CheckCircle2, Award, Filter, Radio, Play } from 'lucide-react';
 
 export function FeedAktivitas({ feed = [] }) {
   const [selectedPostId, setSelectedPostId] = useState('all');
@@ -58,12 +58,15 @@ export function FeedAktivitas({ feed = [] }) {
         ) : (
           filteredFeed.map((item) => {
             const isCompleted = item.type === 'completed';
+            const isStarted = item.type === 'started';
             return (
               <div
                 key={item.id}
                 className={`p-3 rounded-xl border transition-all duration-300 flex items-start gap-3 ${
                   isCompleted
                     ? 'bg-emerald-50/40 border-emerald-100/80 hover:bg-emerald-50/70'
+                    : isStarted
+                    ? 'bg-amber-50/40 border-amber-100/80 hover:bg-amber-50/70'
                     : 'bg-gray-50/50 border-gray-100 hover:bg-gray-50'
                 }`}
               >
@@ -72,11 +75,15 @@ export function FeedAktivitas({ feed = [] }) {
                   className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
                     isCompleted
                       ? 'bg-emerald-100 text-emerald-700 shadow-sm shadow-emerald-100'
+                      : isStarted
+                      ? 'bg-amber-100 text-amber-700'
                       : 'bg-forest/10 text-forest'
                   }`}
                 >
                   {isCompleted ? (
                     <Award className="w-4 h-4" />
+                  ) : isStarted ? (
+                    <Play className="w-4 h-4" />
                   ) : (
                     <CheckCircle2 className="w-4 h-4" />
                   )}
@@ -99,6 +106,11 @@ export function FeedAktivitas({ feed = [] }) {
                         Menyelesaikan tantangan di{' '}
                         <strong className="text-emerald-800 font-bold">{item.post}</strong>
                       </span>
+                    ) : isStarted ? (
+                      <span>
+                        Memulai tantangan di{' '}
+                        <strong className="text-amber-800 font-bold">{item.post}</strong>
+                      </span>
                     ) : (
                       <span>
                         Check-in di{' '}
@@ -106,6 +118,21 @@ export function FeedAktivitas({ feed = [] }) {
                       </span>
                     )}
                   </p>
+
+                  {(item.score != null || item.duration_s != null) && (
+                    <div className="flex items-center gap-2 mt-1.5">
+                      {item.score != null && (
+                        <span className="text-[10px] font-bold bg-emerald-100/80 text-emerald-800 px-2 py-0.5 rounded-full">
+                          Skor: {item.score}
+                        </span>
+                      )}
+                      {item.duration_s != null && (
+                        <span className="text-[10px] font-semibold bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full">
+                          Durasi: {item.duration_s} dtk
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );

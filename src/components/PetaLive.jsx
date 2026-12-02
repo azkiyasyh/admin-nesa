@@ -123,26 +123,33 @@ export function PetaLive({ liveLocations = [], posStats = [] }) {
     if (!visitorLayerRef.current) return;
     visitorLayerRef.current.clearLayers();
 
-    const threeMinAgo = Date.now() - 3 * 60 * 1000;
+    const activeCutoff = Date.now() - 30 * 60 * 1000;
+    const recentThreshold = Date.now() - 3 * 60 * 1000;
 
     liveLocations.forEach((loc) => {
       const updatedTime = new Date(loc.updated_at).getTime();
-      // Hide marker if older than 3 minutes (F3.3)
-      if (updatedTime < threeMinAgo) return;
+      // Hide marker if older than 30 minutes
+      if (updatedTime < activeCutoff) return;
+      const isLiveGps = updatedTime >= recentThreshold;
+      const dotColor = isLiveGps ? '#059669' : '#D97706';
 
       const visitorIcon = L.divIcon({
         className: 'custom-visitor-pin',
         html: `
           <div style="position: relative; width: 22px; height: 22px; cursor: pointer;">
-            <div style="
+            ${
+              isLiveGps
+                ? `<div style="
               position: absolute;
               width: 100%;
               height: 100%;
               border-radius: 50%;
-              background: #059669;
+              background: ${dotColor};
               opacity: 0.6;
               animation: ping-slow 2s cubic-bezier(0, 0, 0.2, 1) infinite;
-            "></div>
+            "></div>`
+                : ''
+            }
             <div style="
               position: relative;
               width: 16px;
@@ -150,7 +157,7 @@ export function PetaLive({ liveLocations = [], posStats = [] }) {
               top: 3px;
               left: 3px;
               border-radius: 50%;
-              background: #059669;
+              background: ${dotColor};
               border: 2px solid white;
               box-shadow: 0 2px 6px rgba(0,0,0,0.3);
             "></div>
@@ -171,8 +178,8 @@ export function PetaLive({ liveLocations = [], posStats = [] }) {
           <div style="color: #666; font-size: 11px;">
             ID: <span style="font-family: monospace;">${loc.visitor_id}</span>
           </div>
-          <div style="color: #059669; font-size: 10px; font-weight: 600; margin-top: 4px;">
-            ● Aktif (${formatJakartaTime(loc.updated_at)})
+          <div style="color: ${dotColor}; font-size: 10px; font-weight: 600; margin-top: 4px;">
+            ● ${isLiveGps ? 'Aktif' : 'Bermain di Pos / Jeda GPS'} (${formatJakartaTime(loc.updated_at)})
           </div>
         </div>
       `);
@@ -201,7 +208,7 @@ export function PetaLive({ liveLocations = [], posStats = [] }) {
           <Users className="w-4 h-4 text-emerald-600" />
           <span>{liveLocations.length} Pengunjung Aktif di Hutan</span>
           <span className="text-[10px] text-gray-700 font-normal border-l border-gray-200 pl-2 ml-1">
-            (Filter &lt; 3 menit)
+            (Filter &lt; 30 menit)
           </span>
         </div>
 

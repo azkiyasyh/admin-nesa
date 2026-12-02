@@ -3,12 +3,15 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { getDemoLiveLocations, getDemoActivityFeed } from '../lib/demoData';
 import { OFFICIAL_POSTS } from '../lib/constants';
 
+const ACTIVE_WINDOW_MS = 30 * 60 * 1000; // 30 menit agar pengunjung yang redirect ke link pos tidak hilang
+
 export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
   const [liveLocations, setLiveLocations] = useState([]);
   const [activityFeed, setActivityFeed] = useState([]);
   const [connectionStatus, setConnectionStatus] = useState('connecting'); // 'connected' | 'disconnected' | 'connecting' | 'demo'
   const onNewEventRef = useRef(onNewEvent);
   onNewEventRef.current = onNewEvent;
+  const visitorNamesRef = useRef({});
 
   // Realtime subscription setup
   useEffect(() => {
@@ -59,37 +62,97 @@ export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
 
     setConnectionStatus('connecting');
 
+    const resolveDisplayName = (visitorId, locDisplayName, joinedName) => {
+      const candidate =
+        (joinedName && joinedName !== 'Pengunjung' ? joinedName : null) ||
+        (locDisplayName && locDisplayName !== 'Pengunjung' ? locDisplayName : null) ||
+        visitorNamesRef.current[visitorId] ||
+        joinedName ||
+        locDisplayName;
+
+      if (candidate && candidate !== 'Pengunjung' && visitorId) {
+        visitorNamesRef.current[visitorId] = candidate;
+      }
+      return candidate || `Pengunjung #${visitorId?.substring(0, 6) || 'Anon'}`;
+    };
+
+    const fetchVisitorName = async (visitorId) => {
+      if (!visitorId) return null;
+      if (visitorNamesRef.current[visitorId]) return visitorNamesRef.current[visitorId];
+      const { data } = await supabase
+        .from('visitors')
+        .select('display_name')
+        .eq('id', visitorId)
+        .maybeSingle();
+      if (data?.display_name) {
+        visitorNamesRef.current[visitorId] = data.display_name;
+        return data.display_name;
+      }
+      return null;
+    };
+
     // 1. Initial fetch of live locations
     const loadInitialData = async () => {
       try {
-        const threeMinAgo = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+        const activeCutoff = new Date(Date.now() - ACTIVE_WINDOW_MS).toISOString();
         const { data: locs, error: locError } = await supabase
           .from('live_locations')
-          .select('*')
-          .gte('updated_at', threeMinAgo);
+          .select('*, visitors(display_name)')
+          .gte('updated_at', activeCutoff);
 
         if (!locError && locs) {
-          setLiveLocations(locs);
+          setLiveLocations(
+            locs.map((loc) => ({
+              ...loc,
+              display_name: resolveDisplayName(
+                loc.visitor_id,
+                loc.display_name,
+                loc.visitors?.display_name
+              ),
+            }))
+          );
         }
 
-        // Initial checkins & events for feed
-        const { data: checkinData } = await supabase
-          .from('checkins')
-          .select('id, visitor_id, post_id, created_at, posts(name)')
-          .order('created_at', { ascending: false })
-          .limit(25);
+        // Initial checkins & pos_events_feed for feed
+        const [resCheckins, resEventsFeed] = await Promise.all([
+          supabase
+            .from('checkins')
+            .select('id, visitor_id, post_id, created_at, posts(name), visitors(display_name)')
+            .order('created_at', { ascending: false })
+            .limit(25),
+          supabase
+            .from('v_pos_events_feed')
+            .select('*')
+            .limit(30),
+        ]);
 
-        if (checkinData) {
-          const formatted = checkinData.map(c => ({
-            id: `c-${c.id}`,
-            type: 'checkin',
-            visitor: `Pengunjung #${c.visitor_id.substring(0, 6)}`,
-            post: c.posts?.name || `Pos ${c.post_id}`,
-            post_id: c.post_id,
-            time: new Date(c.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-          }));
-          setActivityFeed(formatted);
-        }
+        const checkinItems = (resCheckins.data || []).map(c => ({
+          id: `c-${c.id}`,
+          type: 'checkin',
+          visitor: resolveDisplayName(c.visitor_id, null, c.visitors?.display_name),
+          post: c.posts?.name || `Pos ${c.post_id}`,
+          post_id: c.post_id,
+          created_at: c.created_at,
+          time: new Date(c.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        }));
+
+        const eventItems = (!resEventsFeed.error && resEventsFeed.data ? resEventsFeed.data : []).map(e => ({
+          id: `pe-${e.id}`,
+          type: e.event_type === 'completed' ? 'completed' : e.event_type === 'started' ? 'started' : 'event',
+          visitor: resolveDisplayName(e.visitor_id, null, e.display_name),
+          post: e.post_name || OFFICIAL_POSTS.find(p => p.id === e.post_id)?.name || `Pos ${e.post_id}`,
+          post_id: e.post_id,
+          score: e.score,
+          duration_s: e.duration_s,
+          created_at: e.created_at,
+          time: new Date(e.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        }));
+
+        const mergedFeed = [...eventItems, ...checkinItems]
+          .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+          .slice(0, 50);
+
+        setActivityFeed(mergedFeed);
       } catch (err) {
         console.warn('Gagal memuat feed realtime awal:', err);
       }
@@ -103,19 +166,26 @@ export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'live_locations' },
-        (payload) => {
+        async (payload) => {
           const { new: newRow, eventType } = payload;
           if (eventType === 'DELETE') {
             setLiveLocations(prev => prev.filter(item => item.visitor_id !== payload.old.visitor_id));
           } else if (newRow) {
+            let resolvedName = resolveDisplayName(newRow.visitor_id, newRow.display_name, null);
+            if ((!newRow.display_name || newRow.display_name === 'Pengunjung') && !visitorNamesRef.current[newRow.visitor_id]) {
+              const fetched = await fetchVisitorName(newRow.visitor_id);
+              if (fetched) resolvedName = fetched;
+            }
+            const enrichedRow = { ...newRow, display_name: resolvedName };
+
             setLiveLocations(prev => {
-              const existingIndex = prev.findIndex(item => item.visitor_id === newRow.visitor_id);
+              const existingIndex = prev.findIndex(item => item.visitor_id === enrichedRow.visitor_id);
               if (existingIndex >= 0) {
                 const updated = [...prev];
-                updated[existingIndex] = newRow;
+                updated[existingIndex] = enrichedRow;
                 return updated;
               }
-              return [newRow, ...prev];
+              return [enrichedRow, ...prev];
             });
           }
         }
@@ -124,18 +194,27 @@ export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'checkins' },
-        (payload) => {
+        async (payload) => {
           const row = payload.new;
           const postMeta = OFFICIAL_POSTS.find(p => p.id === row.post_id);
+          const fetchedName = await fetchVisitorName(row.visitor_id);
           const newItem = {
             id: `ci-${row.id}`,
             type: 'checkin',
-            visitor: `Pengunjung #${row.visitor_id?.substring(0, 6) || 'Anon'}`,
+            visitor: resolveDisplayName(row.visitor_id, null, fetchedName),
             post: postMeta?.name || `Pos ${row.post_id}`,
             post_id: row.post_id,
             time: 'Baru saja',
           };
           setActivityFeed(prev => [newItem, ...prev.slice(0, 49)]);
+          // Perpanjang waktu aktif marker jika pengunjung berinteraksi di pos
+          setLiveLocations(prev =>
+            prev.map(loc =>
+              loc.visitor_id === row.visitor_id
+                ? { ...loc, updated_at: new Date().toISOString() }
+                : loc
+            )
+          );
           if (onNewEventRef.current) onNewEventRef.current(newItem);
         }
       )
@@ -143,18 +222,28 @@ export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'pos_events' },
-        (payload) => {
+        async (payload) => {
           const row = payload.new;
           const postMeta = OFFICIAL_POSTS.find(p => p.id === row.post_id);
+          const fetchedName = await fetchVisitorName(row.visitor_id);
           const newItem = {
             id: `pe-${row.id}`,
-            type: row.event_type === 'completed' ? 'completed' : 'event',
-            visitor: `Pengunjung #${row.visitor_id?.substring(0, 6) || 'Anon'}`,
+            type: row.event_type === 'completed' ? 'completed' : row.event_type === 'started' ? 'started' : 'event',
+            visitor: resolveDisplayName(row.visitor_id, null, fetchedName),
             post: postMeta?.name || `Pos ${row.post_id}`,
             post_id: row.post_id,
+            score: row.score,
+            duration_s: row.duration_s,
             time: 'Baru saja',
           };
           setActivityFeed(prev => [newItem, ...prev.slice(0, 49)]);
+          setLiveLocations(prev =>
+            prev.map(loc =>
+              loc.visitor_id === row.visitor_id
+                ? { ...loc, updated_at: new Date().toISOString() }
+                : loc
+            )
+          );
           if (onNewEventRef.current) onNewEventRef.current(newItem);
         }
       )
@@ -166,9 +255,9 @@ export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
         }
       });
 
-    // 3. Periodic cleaner for locations older than 3 minutes (F3.3)
+    // 3. Periodic cleaner for locations older than 30 minutes
     const cleaner = setInterval(() => {
-      const cutoff = Date.now() - 3 * 60 * 1000;
+      const cutoff = Date.now() - ACTIVE_WINDOW_MS;
       setLiveLocations(prev =>
         prev.filter(loc => {
           const updated = new Date(loc.updated_at).getTime();

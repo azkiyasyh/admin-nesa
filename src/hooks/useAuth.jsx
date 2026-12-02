@@ -44,6 +44,7 @@ export function AuthProvider({ children }) {
       if (role === 'admin') {
         setUser(currentSession.user);
         setIsAdmin(true);
+        setIsDemoMode(false);
       } else {
         // Not admin: sign out and raise error
         supabase.auth.signOut();
@@ -57,7 +58,7 @@ export function AuthProvider({ children }) {
   }
 
   async function login(email, password) {
-    if (!isSupabaseConfigured || isDemoMode) {
+    if (!isSupabaseConfigured) {
       // Demo login
       if (email && password) {
         localStorage.setItem('nesamate_demo_admin', 'true');
@@ -86,6 +87,7 @@ export function AuthProvider({ children }) {
 
     setUser(data.user);
     setIsAdmin(true);
+    setIsDemoMode(false);
     return { success: true };
   }
 
@@ -103,6 +105,7 @@ export function AuthProvider({ children }) {
     }
     setUser(null);
     setIsAdmin(false);
+    setIsDemoMode(!isSupabaseConfigured);
   }
 
   return (

@@ -112,20 +112,22 @@ export function LoginPage() {
             </button>
           </form>
 
-          {/* Demo Mode Button */}
-          <div className="mt-6 pt-6 border-t border-gray-100 text-center">
-            <button
-              type="button"
-              onClick={loginDemo}
-              className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-[#1E3B2F] bg-[#F5F0E6] hover:bg-[#EAE3D2] border border-[#C8B48A]/40 flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 text-[#7F8C6A]" />
-              <span>Masuk Mode Demo / Evaluasi Cepat</span>
-            </button>
-            <p className="text-[11px] text-gray-700 mt-2">
-              Gunakan mode demo untuk menjelajah seluruh fitur tanpa konfigurasi Supabase awal.
-            </p>
-          </div>
+          {/* Demo Mode Button (only when Supabase is not configured) */}
+          {!isSupabaseConfigured && (
+            <div className="mt-6 pt-6 border-t border-gray-100 text-center">
+              <button
+                type="button"
+                onClick={loginDemo}
+                className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-[#1E3B2F] bg-[#F5F0E6] hover:bg-[#EAE3D2] border border-[#C8B48A]/40 flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 text-[#7F8C6A]" />
+                <span>Masuk Mode Demo / Evaluasi Cepat</span>
+              </button>
+              <p className="text-[11px] text-gray-700 mt-2">
+                Gunakan mode demo untuk menjelajah seluruh fitur tanpa konfigurasi Supabase awal.
+              </p>
+            </div>
+          )}
 
           {/* Security Notice */}
           <div className="mt-6 flex items-start gap-2 text-[11px] text-gray-700 bg-gray-50 p-3 rounded-xl border border-gray-100">

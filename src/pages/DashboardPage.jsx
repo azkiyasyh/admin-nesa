@@ -8,15 +8,18 @@ import { ChartPos } from '../components/ChartPos';
 import { ChartTimeline } from '../components/ChartTimeline';
 import { ChartHourly } from '../components/ChartHourly';
 import { PetaLive } from '../components/PetaLive';
+import { Park3DPlayerMap } from '../components/Park3DPlayerMap';
 import { PetaHeatmap } from '../components/PetaHeatmap';
 import { TabelPos } from '../components/TabelPos';
 import { TabelJogging } from '../components/TabelJogging';
+import { TabelProgressPengunjung } from '../components/TabelProgressPengunjung';
 import { FeedAktivitas } from '../components/FeedAktivitas';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import {
   LayoutDashboard,
   MapPin,
+  Box,
   Compass,
   Flame,
   Activity,
@@ -28,6 +31,7 @@ import {
 export function DashboardPage() {
   const { isDemoMode } = useAuth();
   const [activeTab, setActiveTab] = useState('ringkasan');
+  const [mapMode, setMapMode] = useState('2d'); // '2d' | '3d'
   const [timelineDays, setTimelineDays] = useState(7);
   const [heatmapDays, setHeatmapDays] = useState(7);
 
@@ -39,6 +43,7 @@ export function DashboardPage() {
     hourly,
     heatmapPoints,
     recentJogging,
+    visitorProgress,
     isLoading,
     error,
     lastUpdated,
@@ -58,6 +63,9 @@ export function DashboardPage() {
     activeVisitorsCount,
   } = useRealtime({
     isDemoMode,
+    onNewEvent: () => {
+      refresh();
+    },
   });
 
   return (
@@ -78,7 +86,7 @@ export function DashboardPage() {
         {/* Error message if RPC fails */}
         {error && (
           <ErrorMessage
-            message={`Terjadi kendala saat membaca data: ${error}. Sistem beralih ke data fallback agar tampilan tetap dapat dievaluasi.`}
+            message={`Terjadi kendala saat membaca data dari Supabase: ${error}`}
             onRetry={refresh}
           />
         )}
@@ -110,6 +118,7 @@ export function DashboardPage() {
                 <FeedAktivitas feed={activityFeed} />
               </div>
             </div>
+            <TabelProgressPengunjung visitors={visitorProgress} />
           </div>
         )}
 
@@ -118,12 +127,53 @@ export function DashboardPage() {
         {/* ======================================================== */}
         {activeTab === 'peta' && (
           <div className="space-y-6 animate-fadeIn">
+            {/* Toggle Peta 2D (Leaflet) / Peta 3D (Three.js) */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-gray-900">Pemantauan Lokasi Pengunjung</h2>
+                <p className="text-xs text-gray-600">Pilih tampilan peta 2D interaktif atau model 3D Hutan UNESA</p>
+              </div>
+              <div className="inline-flex bg-white p-1 rounded-xl border border-gray-200 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setMapMode('2d')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    mapMode === '2d'
+                      ? 'bg-forest text-white shadow-sm'
+                      : 'text-gray-600 hover:text-forest'
+                  }`}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Peta 2D</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapMode('3d')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    mapMode === '3d'
+                      ? 'bg-forest text-white shadow-sm'
+                      : 'text-gray-600 hover:text-forest'
+                  }`}
+                >
+                  <Box className="w-3.5 h-3.5" />
+                  <span>Peta 3D</span>
+                </button>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2">
-                <PetaLive
-                  liveLocations={liveLocations}
-                  posStats={posStats}
-                />
+                {mapMode === '3d' ? (
+                  <Park3DPlayerMap
+                    isDemoMode={isDemoMode}
+                    demoLocations={liveLocations}
+                  />
+                ) : (
+                  <PetaLive
+                    liveLocations={liveLocations}
+                    posStats={posStats}
+                  />
+                )}
               </div>
               <div className="lg:col-span-1">
                 <FeedAktivitas feed={activityFeed} />
@@ -141,6 +191,7 @@ export function DashboardPage() {
         {activeTab === 'pos' && (
           <div className="space-y-6 animate-fadeIn">
             <TabelPos posStats={posStats} />
+            <TabelProgressPengunjung visitors={visitorProgress} />
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <ChartPos posStats={posStats} />
               <ChartHourly hourly={hourly} />
@@ -191,7 +242,7 @@ export function DashboardPage() {
                     </div>
                     <div className="flex justify-between items-center py-2">
                       <span className="text-gray-500">Masa Aktif Marker:</span>
-                      <span className="font-bold text-gray-800">3 Menit (180 detik)</span>
+                      <span className="font-bold text-gray-800">30 Menit (Jeda Pos)</span>
                     </div>
                   </div>
                 </div>
@@ -211,6 +262,7 @@ export function DashboardPage() {
                 </div>
               </div>
             </div>
+            <TabelProgressPengunjung visitors={visitorProgress} />
           </div>
         )}
       </main>

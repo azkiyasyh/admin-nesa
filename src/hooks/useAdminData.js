@@ -16,6 +16,7 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
   const [hourly, setHourly] = useState([]);
   const [heatmapPoints, setHeatmapPoints] = useState([]);
   const [recentJogging, setRecentJogging] = useState([]);
+  const [visitorProgress, setVisitorProgress] = useState([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -41,7 +42,7 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
     }
 
     try {
-      // Execute RPC calls in parallel
+      // Execute RPC calls & mission progress view in parallel
       const [
         resSummary,
         resPosStats,
@@ -49,6 +50,7 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
         resHourly,
         resHeatmap,
         resJogging,
+        resVisitorProgress,
       ] = await Promise.all([
         supabase.rpc('admin_summary'),
         supabase.rpc('admin_pos_stats'),
@@ -56,38 +58,48 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
         supabase.rpc('admin_hourly', { days: timelineDays }),
         supabase.rpc('admin_heatmap', { days: heatmapDays }),
         supabase.rpc('admin_jogging_recent', { n: 20 }),
+        supabase.from('v_visitor_mission_progress').select('*').limit(50),
       ]);
 
       if (resSummary.error) throw resSummary.error;
       if (resPosStats.error) throw resPosStats.error;
+      if (resTimeline.error) throw resTimeline.error;
+      if (resHourly.error) throw resHourly.error;
+      if (resHeatmap.error) throw resHeatmap.error;
+      if (resJogging.error) throw resJogging.error;
+      if (resVisitorProgress.error) {
+        console.warn('View v_visitor_mission_progress belum tersedia:', resVisitorProgress.error.message);
+      }
 
-      setSummary(resSummary.data || getDemoSummary());
-      
+      setSummary(
+        resSummary.data || {
+          total_visitors: 0,
+          total_checkins: 0,
+          completed_all_posts: 0,
+          jogging_sessions: 0,
+          jogging_distance_m: 0,
+        }
+      );
+
       // Calculate completion rate if not present
       const processedPosStats = (resPosStats.data || []).map(p => ({
         ...p,
-        completion_rate: p.total_checkins > 0 
-          ? Math.round((p.total_completed / p.total_checkins) * 100) 
+        completion_rate: p.total_checkins > 0
+          ? Math.round((p.total_completed / p.total_checkins) * 100)
           : 0,
       }));
-      setPosStats(processedPosStats.length > 0 ? processedPosStats : getDemoPosStats());
+      setPosStats(processedPosStats);
 
-      setTimeline(resTimeline.data && resTimeline.data.length > 0 ? resTimeline.data : getDemoTimeline(timelineDays));
-      setHourly(resHourly.data && resHourly.data.length > 0 ? resHourly.data : getDemoHourly());
-      setHeatmapPoints(resHeatmap.data && resHeatmap.data.length > 0 ? resHeatmap.data.map(p => [p.lat, p.lng, 0.6]) : getDemoHeatmap(heatmapDays));
-      setRecentJogging(resJogging.data && resJogging.data.length > 0 ? resJogging.data : getDemoJoggingRecent());
+      setTimeline(resTimeline.data || []);
+      setHourly(resHourly.data || []);
+      setHeatmapPoints((resHeatmap.data || []).map(p => [p.lat, p.lng, 0.6]));
+      setRecentJogging(resJogging.data || []);
+      setVisitorProgress(resVisitorProgress.data || []);
 
       setLastUpdated(new Date());
     } catch (err) {
-      console.warn('Gagal memuat RPC admin dari Supabase, mengaktifkan data fallback:', err);
+      console.error('Gagal memuat RPC admin dari Supabase:', err);
       setError(err.message || 'Gagal memuat data dari database');
-      // Graceful fallback to demo data so screen never crashes
-      setSummary(getDemoSummary());
-      setPosStats(getDemoPosStats());
-      setTimeline(getDemoTimeline(timelineDays));
-      setHourly(getDemoHourly());
-      setHeatmapPoints(getDemoHeatmap(heatmapDays));
-      setRecentJogging(getDemoJoggingRecent());
       setLastUpdated(new Date());
     } finally {
       setIsLoading(false);
@@ -113,6 +125,7 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
     hourly,
     heatmapPoints,
     recentJogging,
+    visitorProgress,
     isLoading,
     error,
     lastUpdated,
