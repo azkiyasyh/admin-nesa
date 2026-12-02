@@ -57,6 +57,7 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
   const [activeCount, setActiveCount] = useState(0);
   const [isModelLoading, setIsModelLoading] = useState(true);
   const [modelError, setModelError] = useState(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -94,25 +95,33 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
     sun.position.set(65, 110, 50);
     scene.add(sun);
 
-    // 3. Muat Model 3D Hutan UNESA
+    // 3. Muat Model 3D Hutan UNESA (dengan 1x auto-retry jika koneksi reset)
     const loader = new GLTFLoader();
-    loader.load(
-      modelUrl,
-      (gltf) => {
-        const model = gltf.scene;
-        const box = new THREE.Box3().setFromObject(model);
-        const center = box.getCenter(new THREE.Vector3());
-        model.position.set(-center.x, -box.min.y, -center.z);
-        scene.add(model);
-        setIsModelLoading(false);
-      },
-      undefined,
-      (err) => {
-        console.error('Gagal memuat model 3D:', err);
-        setModelError('Gagal memuat model 3D Hutan UNESA.');
-        setIsModelLoading(false);
-      }
-    );
+    const loadModel = (url, retriesLeft = 1) => {
+      loader.load(
+        url,
+        (gltf) => {
+          const model = gltf.scene;
+          const box = new THREE.Box3().setFromObject(model);
+          const center = box.getCenter(new THREE.Vector3());
+          model.position.set(-center.x, -box.min.y, -center.z);
+          scene.add(model);
+          setIsModelLoading(false);
+        },
+        undefined,
+        (err) => {
+          if (retriesLeft > 0) {
+            console.warn('Koneksi memuat model 3D terputus, mencoba ulang...', err);
+            setTimeout(() => loadModel(url, retriesLeft - 1), 1200);
+            return;
+          }
+          console.error('Gagal memuat model 3D:', err);
+          setModelError('Koneksi terputus saat mengunduh model 3D (13 MB).');
+          setIsModelLoading(false);
+        }
+      );
+    };
+    loadModel(modelUrl, 1);
 
     // 4. Group Khusus Posisi Player
     const playersGroup = new THREE.Group();
@@ -196,10 +205,10 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
 
     // 6. Render Loop & Animasi Radar Player
     let animId;
-    const clock = new THREE.Clock();
+    const startTime = performance.now();
     const animate = () => {
       animId = requestAnimationFrame(animate);
-      const elapsed = clock.getElapsedTime();
+      const elapsed = (performance.now() - startTime) / 1000;
       controls.update();
 
       playerBeacons.forEach(({ ring }) => {
@@ -228,7 +237,7 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
       controls.dispose();
       renderer.dispose();
     };
-  }, [isDemoMode, modelUrl]);
+  }, [isDemoMode, modelUrl, reloadTick]);
 
   return (
     <div className="relative bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden h-[560px]">
@@ -258,8 +267,15 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
 
       {modelError && (
         <div className="absolute bottom-4 right-4 z-20 bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-md">
-          <AlertCircle className="w-4 h-4" />
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{modelError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="ml-1 px-2 py-1 rounded-lg bg-red-600 text-white hover:bg-red-700 transition cursor-pointer"
+          >
+            Muat Ulang
+          </button>
         </div>
       )}
 

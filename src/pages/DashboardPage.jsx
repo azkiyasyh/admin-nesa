@@ -44,6 +44,8 @@ export function DashboardPage() {
     heatmapPoints,
     recentJogging,
     visitorProgress,
+    postOccupancy,
+    parkSummary,
     isLoading,
     error,
     lastUpdated,
@@ -99,6 +101,47 @@ export function DashboardPage() {
             {/* 5 KPI Cards (F2.1) */}
             <KartuRingkasan summary={summary} isLoading={isLoading} />
 
+            {/* Live Kawasan & Okupansi Pos (v_park_visitor_summary & v_post_occupancy_realtime) */}
+            {(parkSummary || postOccupancy.length > 0) && (
+              <div className="bg-white rounded-2xl p-4 sm:p-5 border border-gray-100 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-gray-900">Okupansi Kawasan &amp; Pos Hari Ini</h3>
+                    <p className="text-xs text-gray-600">Ringkasan pengunjung aktif (15 mnt) &amp; sedang bermain di pos (20 mnt)</p>
+                  </div>
+                  {parkSummary && (
+                    <div className="flex items-center gap-3 text-xs">
+                      <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold px-3 py-1 rounded-full">
+                        Aktif di Kawasan: {parkSummary.active_visitors_in_park ?? 0}
+                      </span>
+                      <span className="bg-blue-50 text-blue-800 border border-blue-200 font-bold px-3 py-1 rounded-full">
+                        Unik Hari Ini: {parkSummary.total_visitors_today ?? 0}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {postOccupancy.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                    {postOccupancy.map((po) => (
+                      <div key={po.post_id} className="p-3 rounded-xl bg-gray-50/80 border border-gray-100">
+                        <div className="text-[11px] font-bold text-forest truncate">
+                          {po.name || po.post_name || `Pos ${po.post_id}`}
+                        </div>
+                        <div className="mt-1 flex items-baseline justify-between">
+                          <span className="text-lg font-extrabold text-gray-900">{po.playing_now ?? 0}</span>
+                          <span className="text-[10px] text-gray-600">bermain</span>
+                        </div>
+                        <div className="text-[10px] text-gray-600 mt-0.5">
+                          Hari ini: {po.visits_today ?? 0} • Selesai: {po.completed_today ?? 0}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Middle Grid: Bar Chart Per Pos & Daily Timeline */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <ChartPos posStats={posStats} />
@@ -118,7 +161,7 @@ export function DashboardPage() {
                 <FeedAktivitas feed={activityFeed} />
               </div>
             </div>
-            <TabelProgressPengunjung visitors={visitorProgress} />
+            <TabelProgressPengunjung visitors={visitorProgress} onRefresh={refresh} />
           </div>
         )}
 
@@ -191,7 +234,7 @@ export function DashboardPage() {
         {activeTab === 'pos' && (
           <div className="space-y-6 animate-fadeIn">
             <TabelPos posStats={posStats} />
-            <TabelProgressPengunjung visitors={visitorProgress} />
+            <TabelProgressPengunjung visitors={visitorProgress} onRefresh={refresh} />
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <ChartPos posStats={posStats} />
               <ChartHourly hourly={hourly} />
@@ -262,7 +305,7 @@ export function DashboardPage() {
                 </div>
               </div>
             </div>
-            <TabelProgressPengunjung visitors={visitorProgress} />
+            <TabelProgressPengunjung visitors={visitorProgress} onRefresh={refresh} />
           </div>
         )}
       </main>

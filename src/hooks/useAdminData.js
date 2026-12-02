@@ -17,6 +17,8 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
   const [heatmapPoints, setHeatmapPoints] = useState([]);
   const [recentJogging, setRecentJogging] = useState([]);
   const [visitorProgress, setVisitorProgress] = useState([]);
+  const [postOccupancy, setPostOccupancy] = useState([]);
+  const [parkSummary, setParkSummary] = useState(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -42,7 +44,7 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
     }
 
     try {
-      // Execute RPC calls & mission progress view in parallel
+      // Execute RPC calls & SQL views in parallel
       const [
         resSummary,
         resPosStats,
@@ -51,6 +53,8 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
         resHeatmap,
         resJogging,
         resVisitorProgress,
+        resPostOccupancy,
+        resParkSummary,
       ] = await Promise.all([
         supabase.rpc('admin_summary'),
         supabase.rpc('admin_pos_stats'),
@@ -59,6 +63,8 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
         supabase.rpc('admin_heatmap', { days: heatmapDays }),
         supabase.rpc('admin_jogging_recent', { n: 20 }),
         supabase.from('v_visitor_mission_progress').select('*').limit(50),
+        supabase.from('v_post_occupancy_realtime').select('*').order('post_id', { ascending: true }),
+        supabase.from('v_park_visitor_summary').select('*').maybeSingle(),
       ]);
 
       if (resSummary.error) throw resSummary.error;
@@ -69,6 +75,12 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
       if (resJogging.error) throw resJogging.error;
       if (resVisitorProgress.error) {
         console.warn('View v_visitor_mission_progress belum tersedia:', resVisitorProgress.error.message);
+      }
+      if (resPostOccupancy.error) {
+        console.warn('View v_post_occupancy_realtime belum tersedia:', resPostOccupancy.error.message);
+      }
+      if (resParkSummary.error) {
+        console.warn('View v_park_visitor_summary belum tersedia:', resParkSummary.error.message);
       }
 
       setSummary(
@@ -95,6 +107,8 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
       setHeatmapPoints((resHeatmap.data || []).map(p => [p.lat, p.lng, 0.6]));
       setRecentJogging(resJogging.data || []);
       setVisitorProgress(resVisitorProgress.data || []);
+      setPostOccupancy(resPostOccupancy.data || []);
+      setParkSummary(resParkSummary.data || null);
 
       setLastUpdated(new Date());
     } catch (err) {
@@ -126,6 +140,8 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
     heatmapPoints,
     recentJogging,
     visitorProgress,
+    postOccupancy,
+    parkSummary,
     isLoading,
     error,
     lastUpdated,
