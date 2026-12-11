@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Activity,
   RefreshCw,
@@ -28,6 +28,14 @@ export function Navbar({
 }) {
   const { user, logout, isDemoMode, setIsDemoMode } = useAuth();
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [liveClock, setLiveClock] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setLiveClock(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -126,10 +134,22 @@ export function Navbar({
 
           {/* Right Action buttons */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Last updated & refresh button (F2.5 & F2.6) */}
-            <div className="hidden lg:flex items-center gap-1.5 text-xs text-gray-700">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Update: {formatJakartaTime(lastUpdated)}</span>
+            {/* Live clock (1s) & Last updated (auto-refresh 30s) */}
+            <div className="hidden lg:flex items-center gap-2 text-xs text-gray-700 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-200/80">
+              <Clock className="w-3.5 h-3.5 text-forest" />
+              <span className="font-bold text-forest tabular-nums">
+                {liveClock.toLocaleTimeString('id-ID', {
+                  timeZone: 'Asia/Jakarta',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })}{' '}
+                WIB
+              </span>
+              <span className="text-gray-300">|</span>
+              <span className="text-[11px] text-gray-600" title="Terakhir data disegarkan (auto-refresh tiap 30 detik)">
+                Update: {formatJakartaTime(lastUpdated)}
+              </span>
             </div>
 
             <button

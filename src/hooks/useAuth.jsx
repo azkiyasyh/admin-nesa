@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, getSupabaseClient } from '../lib/supabase';
 
 const AuthContext = createContext(null);
 
@@ -11,29 +11,46 @@ export function AuthProvider({ children }) {
   const [isDemoMode, setIsDemoMode] = useState(!isSupabaseConfigured);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      // In demo mode or Supabase not yet linked, check local demo session
-      const storedDemo = localStorage.getItem('nesamate_demo_admin');
-      if (storedDemo === 'true') {
-        setUser({ email: 'panitia@nesamate.unesa.ac.id', role: 'admin' });
-        setIsAdmin(true);
+    let subscription = null;
+    let isMounted = true;
+
+    async function initAuth() {
+      const client = await getSupabaseClient();
+      if (!isMounted) return;
+
+      if (!isSupabaseConfigured || !client) {
+        // In demo mode or Supabase not yet linked, check local demo session
+        const storedDemo = localStorage.getItem('nesamate_demo_admin');
+        if (storedDemo === 'true') {
+          setUser({ email: 'panitia@nesamate.unesa.ac.id', role: 'admin' });
+          setIsAdmin(true);
+        }
+        setIsDemoMode(true);
+        setIsLoading(false);
+        return;
       }
+
+      setIsDemoMode(false);
+
+      // Supabase Auth session listener
+      const { data: { session: initialSession } } = await client.auth.getSession();
+      if (!isMounted) return;
+      handleSession(initialSession);
       setIsLoading(false);
-      return;
+
+      const { data } = client.auth.onAuthStateChange((_event, nextSession) => {
+        handleSession(nextSession);
+        setIsLoading(false);
+      });
+      subscription = data?.subscription;
     }
 
-    // Supabase Auth session listener
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      handleSession(session);
-      setIsLoading(false);
-    });
+    initAuth();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      handleSession(session);
-      setIsLoading(false);
-    });
-
-    return () => subscription.unsubscribe();
+    return () => {
+      isMounted = false;
+      subscription?.unsubscribe();
+    };
   }, []);
 
   function handleSession(currentSession) {

@@ -26,7 +26,9 @@ export function FeedAktivitas({ feed = [] }) {
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
             </h3>
-            <p className="text-[11px] text-gray-700">Check-in & kelulusan live peserta</p>
+            <p className="text-[11px] text-gray-700">
+              Check-in &amp; kelulusan live peserta • {filteredFeed.length} log tersimpan
+            </p>
           </div>
         </div>
 

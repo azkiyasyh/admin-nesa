@@ -4,10 +4,38 @@ import { getDemoLiveLocations, getDemoActivityFeed } from '../lib/demoData';
 import { OFFICIAL_POSTS } from '../lib/constants';
 
 const ACTIVE_WINDOW_MS = 30 * 60 * 1000; // 30 menit agar pengunjung yang redirect ke link pos tidak hilang
+const FEED_STORAGE_KEY = 'nesamate_activity_feed_log';
+
+function loadStoredFeed() {
+  try {
+    const raw = localStorage.getItem(FEED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function mergeFeedItems(existing, incoming) {
+  const map = new Map();
+  // Pertahankan seluruh log lama + tambahkan/perbarui log baru tanpa menghapus
+  for (const item of existing) {
+    if (item?.id) map.set(item.id, item);
+  }
+  for (const item of incoming) {
+    if (item?.id) map.set(item.id, item);
+  }
+  return Array.from(map.values()).sort((a, b) => {
+    const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+    return tb - ta;
+  });
+}
 
 export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
   const [liveLocations, setLiveLocations] = useState([]);
-  const [activityFeed, setActivityFeed] = useState([]);
+  const [activityFeed, setActivityFeed] = useState(() => (isDemoMode ? [] : loadStoredFeed()));
   const [connectionStatus, setConnectionStatus] = useState('connecting'); // 'connected' | 'disconnected' | 'connecting' | 'demo'
   const onNewEventRef = useRef(onNewEvent);
   onNewEventRef.current = onNewEvent;
@@ -113,21 +141,21 @@ export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
           );
         }
 
-        // Initial checkins & pos_events_feed for feed
+        // Initial checkins & pos_events_feed for feed (tanpa memotong log lama)
         const [resCheckins, resEventsFeed] = await Promise.all([
           supabase
             .from('checkins')
             .select('id, visitor_id, post_id, created_at, posts(name), visitors(display_name)')
             .order('created_at', { ascending: false })
-            .limit(25),
+            .limit(200),
           supabase
             .from('v_pos_events_feed')
             .select('*')
-            .limit(30),
+            .limit(100),
         ]);
 
         const checkinItems = (resCheckins.data || []).map(c => ({
-          id: `c-${c.id}`,
+          id: `ci-${c.id}`,
           type: 'checkin',
           visitor: resolveDisplayName(c.visitor_id, null, c.visitors?.display_name),
           post: c.posts?.name || `Pos ${c.post_id}`,
@@ -148,11 +176,15 @@ export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
           time: new Date(e.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
         }));
 
-        const mergedFeed = [...eventItems, ...checkinItems]
-          .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-          .slice(0, 50);
-
-        setActivityFeed(mergedFeed);
+        setActivityFeed(prev => {
+          const merged = mergeFeedItems(prev, [...eventItems, ...checkinItems]);
+          try {
+            localStorage.setItem(FEED_STORAGE_KEY, JSON.stringify(merged));
+          } catch {
+            // ignore storage quota errors
+          }
+          return merged;
+        });
       } catch (err) {
         console.warn('Gagal memuat feed realtime awal:', err);
       }
@@ -204,9 +236,18 @@ export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
             visitor: resolveDisplayName(row.visitor_id, null, fetchedName),
             post: postMeta?.name || `Pos ${row.post_id}`,
             post_id: row.post_id,
+            created_at: row.created_at || new Date().toISOString(),
             time: 'Baru saja',
           };
-          setActivityFeed(prev => [newItem, ...prev.slice(0, 49)]);
+          setActivityFeed(prev => {
+            const next = mergeFeedItems(prev, [newItem]);
+            try {
+              localStorage.setItem(FEED_STORAGE_KEY, JSON.stringify(next));
+            } catch {
+              // ignore storage quota errors
+            }
+            return next;
+          });
           // Perpanjang waktu aktif marker jika pengunjung berinteraksi di pos
           setLiveLocations(prev =>
             prev.map(loc =>
@@ -234,9 +275,18 @@ export function useRealtime({ isDemoMode = false, onNewEvent = null } = {}) {
             post_id: row.post_id,
             score: row.score,
             duration_s: row.duration_s,
+            created_at: row.created_at || new Date().toISOString(),
             time: 'Baru saja',
           };
-          setActivityFeed(prev => [newItem, ...prev.slice(0, 49)]);
+          setActivityFeed(prev => {
+            const next = mergeFeedItems(prev, [newItem]);
+            try {
+              localStorage.setItem(FEED_STORAGE_KEY, JSON.stringify(next));
+            } catch {
+              // ignore storage quota errors
+            }
+            return next;
+          });
           setLiveLocations(prev =>
             prev.map(loc =>
               loc.visitor_id === row.visitor_id
