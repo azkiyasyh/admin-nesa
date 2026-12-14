@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { useAdminData } from '../hooks/useAdminData';
 import { useRealtime } from '../hooks/useRealtime';
 import { useAuth } from '../hooks/useAuth';
@@ -54,8 +54,16 @@ export function DashboardPage() {
     isDemoMode,
     timelineDays,
     heatmapDays,
-    autoRefreshSec: 5,
+    autoRefreshSec: 15,
   });
+
+  const refreshDebounceRef = useRef(null);
+  const handleRealtimeRefresh = useCallback(() => {
+    if (refreshDebounceRef.current) clearTimeout(refreshDebounceRef.current);
+    refreshDebounceRef.current = setTimeout(() => {
+      refresh();
+    }, 3000);
+  }, [refresh]);
 
   // Supabase Realtime subscriptions & live activity feed (PRD F3, F6)
   const {
@@ -65,9 +73,7 @@ export function DashboardPage() {
     activeVisitorsCount,
   } = useRealtime({
     isDemoMode,
-    onNewEvent: () => {
-      refresh();
-    },
+    onNewEvent: handleRealtimeRefresh,
   });
 
   return (

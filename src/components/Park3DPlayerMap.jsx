@@ -183,25 +183,32 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
       }
     };
 
-    // 5. Ambil Player Aktif (10 menit terakhir) dari Supabase (atau demo)
+    // 5. Ambil Player Aktif (10 menit terakhir) dari Supabase (dengan guard anti-overlap)
+    let isFetchingPlayers = false;
     const fetchActivePlayers = async () => {
-      if (isDemoMode || !isSupabaseConfigured || !supabase) {
-        renderPlayers(demoLocations);
-        return;
-      }
+      if (isFetchingPlayers) return;
+      isFetchingPlayers = true;
+      try {
+        if (isDemoMode || !isSupabaseConfigured || !supabase) {
+          renderPlayers(demoLocations);
+          return;
+        }
 
-      const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-      const { data, error } = await supabase
-        .from('live_locations')
-        .select('visitor_id, lat, lng, updated_at, visitors(display_name)')
-        .gte('updated_at', cutoff);
-      if (!error && data) {
-        renderPlayers(data);
+        const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+        const { data, error } = await supabase
+          .from('live_locations')
+          .select('visitor_id, lat, lng, updated_at, visitors(display_name)')
+          .gte('updated_at', cutoff);
+        if (!error && data) {
+          renderPlayers(data);
+        }
+      } finally {
+        isFetchingPlayers = false;
       }
     };
 
     fetchActivePlayers();
-    const pollTimer = setInterval(fetchActivePlayers, 2000);
+    const pollTimer = setInterval(fetchActivePlayers, 4000);
 
     // Tambahan Supabase Realtime agar perubahan posisi langsung terbaca seketika
     let realtimeChannel = null;
@@ -265,7 +272,7 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
           <Users className="w-4 h-4 text-blue-600" />
           <span>{activeCount} Pengunjung di Peta 3D</span>
           <span className="text-[10px] text-gray-700 font-normal border-l border-gray-200 pl-2 ml-1">
-            (Filter &lt; 10 menit • Realtime / 2 dtk)
+            (Filter &lt; 10 menit • Realtime / 4 dtk)
           </span>
         </div>
 

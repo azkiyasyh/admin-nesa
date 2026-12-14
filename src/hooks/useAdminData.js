@@ -24,8 +24,12 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
   const hasLoadedRef = useRef(false);
+  const isFetchingRef = useRef(false);
 
   const fetchData = useCallback(async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+
     if (!hasLoadedRef.current) {
       setIsLoading(true);
     }
@@ -42,6 +46,7 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
         setRecentJogging(getDemoJoggingRecent());
         setLastUpdated(new Date());
         hasLoadedRef.current = true;
+        isFetchingRef.current = false;
         setIsLoading(false);
       }, 300);
       return;
@@ -116,11 +121,13 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
 
       setLastUpdated(new Date());
       hasLoadedRef.current = true;
+      isFetchingRef.current = false;
     } catch (err) {
       console.error('Gagal memuat RPC admin dari Supabase:', err);
       setError(err.message || 'Gagal memuat data dari database');
       setLastUpdated(new Date());
     } finally {
+      isFetchingRef.current = false;
       setIsLoading(false);
     }
   }, [isDemoMode, timelineDays, heatmapDays]);
