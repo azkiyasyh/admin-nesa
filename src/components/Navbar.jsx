@@ -147,7 +147,7 @@ export function Navbar({
                 WIB
               </span>
               <span className="text-gray-300">|</span>
-              <span className="text-[11px] text-gray-600" title="Terakhir data disegarkan (auto-refresh tiap 30 detik)">
+              <span className="text-[11px] text-gray-600" title="Terakhir data disegarkan (auto-refresh tiap 5 detik)">
                 Update: {formatJakartaTime(lastUpdated)}
               </span>
             </div>

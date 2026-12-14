@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import {
   getDemoSummary,
@@ -23,9 +23,12 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const hasLoadedRef = useRef(false);
 
   const fetchData = useCallback(async () => {
-    setIsLoading(true);
+    if (!hasLoadedRef.current) {
+      setIsLoading(true);
+    }
     setError(null);
 
     // If in demo mode or Supabase not ready, load realistic simulated data
@@ -38,6 +41,7 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
         setHeatmapPoints(getDemoHeatmap(heatmapDays));
         setRecentJogging(getDemoJoggingRecent());
         setLastUpdated(new Date());
+        hasLoadedRef.current = true;
         setIsLoading(false);
       }, 300);
       return;
@@ -111,6 +115,7 @@ export function useAdminData({ isDemoMode = false, timelineDays = 7, heatmapDays
       setParkSummary(resParkSummary.data || null);
 
       setLastUpdated(new Date());
+      hasLoadedRef.current = true;
     } catch (err) {
       console.error('Gagal memuat RPC admin dari Supabase:', err);
       setError(err.message || 'Gagal memuat data dari database');

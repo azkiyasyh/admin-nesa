@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Users, Box, AlertCircle } from 'lucide-react';
 
-const DEFAULT_MODEL_URL = '/assets/3d%20maps.glb';
+const DEFAULT_MODEL_URL = '/map%20baru.glb';
 
 // Kalibrasi koordinat GPS -> 3D (sama persis dengan NesaMate)
 function gpsTo3D(lat, lng) {
@@ -116,7 +116,7 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
             return;
           }
           console.error('Gagal memuat model 3D:', err);
-          setModelError('Koneksi terputus saat mengunduh model 3D (13 MB).');
+          setModelError('Koneksi terputus saat mengunduh model 3D.');
           setIsModelLoading(false);
         }
       );
@@ -201,7 +201,22 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
     };
 
     fetchActivePlayers();
-    const pollTimer = setInterval(fetchActivePlayers, 5000);
+    const pollTimer = setInterval(fetchActivePlayers, 2000);
+
+    // Tambahan Supabase Realtime agar perubahan posisi langsung terbaca seketika
+    let realtimeChannel = null;
+    if (!isDemoMode && isSupabaseConfigured && supabase) {
+      realtimeChannel = supabase
+        .channel('park-3d-live-locations')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'live_locations' },
+          () => {
+            fetchActivePlayers();
+          }
+        )
+        .subscribe();
+    }
 
     // 6. Render Loop & Animasi Radar Player
     let animId;
@@ -233,6 +248,9 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
     return () => {
       cancelAnimationFrame(animId);
       clearInterval(pollTimer);
+      if (realtimeChannel && supabase) {
+        supabase.removeChannel(realtimeChannel);
+      }
       window.removeEventListener('resize', onResize);
       controls.dispose();
       renderer.dispose();
@@ -247,7 +265,7 @@ export function Park3DPlayerMap({ isDemoMode = false, demoLocations = [], modelU
           <Users className="w-4 h-4 text-blue-600" />
           <span>{activeCount} Pengunjung di Peta 3D</span>
           <span className="text-[10px] text-gray-700 font-normal border-l border-gray-200 pl-2 ml-1">
-            (Filter &lt; 10 menit • Poll 5 dtk)
+            (Filter &lt; 10 menit • Realtime / 2 dtk)
           </span>
         </div>
 

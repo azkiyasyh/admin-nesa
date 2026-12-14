@@ -54,7 +54,7 @@ export function DashboardPage() {
     isDemoMode,
     timelineDays,
     heatmapDays,
-    autoRefreshSec: 30,
+    autoRefreshSec: 5,
   });
 
   // Supabase Realtime subscriptions & live activity feed (PRD F3, F6)
