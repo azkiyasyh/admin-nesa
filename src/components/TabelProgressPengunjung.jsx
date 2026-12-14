@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 const API_BASE = 'https://nesamate.vercel.app/api/setup';
+const ADMIN_PIN = import.meta.env.VITE_NESAMATE_ADMIN_PIN || '1234';
 
 export function TabelProgressPengunjung({ visitors = [], onRefresh }) {
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'completed' | 'playing' | 'idle'
@@ -37,7 +38,7 @@ export function TabelProgressPengunjung({ visitors = [], onRefresh }) {
     setActionFeedback(null);
 
     try {
-      const res = await fetch(`${API_BASE}/visitors-progress`);
+      const res = await fetch(`${API_BASE}/visitors-progress?admin_pin=${encodeURIComponent(ADMIN_PIN)}`);
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data) ? data : data.visitors || data.data || [];
@@ -112,6 +113,7 @@ export function TabelProgressPengunjung({ visitors = [], onRefresh }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          admin_pin: ADMIN_PIN,
           visitor_id: Number.isNaN(Number(selectedVisitor.visitor_id))
             ? selectedVisitor.visitor_id
             : Number(selectedVisitor.visitor_id),
